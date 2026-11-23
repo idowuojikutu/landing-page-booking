@@ -3,9 +3,12 @@ const KEY='clearpath-items-v1';let items=loadItems(),page='home',editingId=null;
 function loadItems(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return []}}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(items));return true}catch{toast('Browser storage is full. Export your data to keep a backup.');return false}}
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
-function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
-function prettyDate(d){if(!d)return 'No due date';return new Date(d+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:new Date(d+'T12:00:00').getFullYear()!==new Date().getFullYear()?'numeric':undefined})}
-function money(n){return new Intl.NumberFormat(undefined,{style:'currency',currency:localStorage.getItem('clearpath-currency')||'USD',maximumFractionDigits:2}).format(Number(n)||0)}
+const APP_LOCALE='en-NG',APP_TIME_ZONE='Africa/Lagos',APP_CURRENCY='NGN';
+function lagosDateParts(date=new Date()){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:APP_TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);return Object.fromEntries(parts.filter(p=>p.type!=='literal').map(p=>[p.type,p.value]))}
+function today(){const p=lagosDateParts();return p.year+'-'+p.month+'-'+p.day}
+function lagosDate(dateString){return new Date(dateString+'T12:00:00+01:00')}
+function prettyDate(d){if(!d)return 'No due date';const date=lagosDate(d),year=Number(d.slice(0,4))!==Number(lagosDateParts().year)?'numeric':undefined;return date.toLocaleDateString(APP_LOCALE,{timeZone:APP_TIME_ZONE,day:'numeric',month:'short',year})}
+function money(n){return new Intl.NumberFormat(APP_LOCALE,{style:'currency',currency:APP_CURRENCY,maximumFractionDigits:2}).format(Number(n)||0)}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(window.__toastTimer);window.__toastTimer=setTimeout(()=>t.classList.remove('on'),2600)}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function typeName(t){return {task:'Task',bill:'Bill / renewal',goal:'Goal'}[t]||'Task'}
@@ -26,7 +29,7 @@ $('#theme').onclick=()=>{const dark=document.documentElement.classList.toggle('d
 function openSearch(){$('#searchModal').classList.remove('hidden');$('#searchModal').classList.add('flex');$('#searchInput').focus()}function closeSearch(){$('#searchModal').classList.add('hidden');$('#searchModal').classList.remove('flex')}$('#searchOpen').onclick=openSearch;$('#searchInput').addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();const found=q?items.filter(x=>(x.title+' '+x.notes+' '+typeName(x.type)).toLowerCase().includes(q)).slice(0,8):[];$('#searchResults').innerHTML=found.map(x=>'<button data-result="'+x.id+'" class="flex w-full items-center justify-between rounded-xl bg-slate-50 p-3 text-left text-sm dark:bg-slate-800"><span class="font-semibold">'+esc(x.title)+'</span><span class="text-xs text-slate-400">'+typeName(x.type)+'</span></button>').join('')||(q?'<p class="p-3 text-sm text-slate-500">No matches yet.</p>':'<p class="p-3 text-xs text-slate-400">Search everything you have saved.</p>');$$('[data-result]').forEach(b=>b.onclick=()=>{const x=items.find(i=>i.id===b.dataset.result);closeSearch();setPage(({task:'tasks',bill:'bills',goal:'goals'})[x.type]);$('#filterInput').value=x.title;renderList()})});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();closeSearch()}if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();openSearch()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch()}});
 $('#searchModal').addEventListener('click',e=>{if(e.target.id==='searchModal')closeSearch()});$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
-$('#dateLine').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}).toUpperCase();render();
+$('#dateLine').textContent=new Date().toLocaleDateString(APP_LOCALE,{timeZone:APP_TIME_ZONE,weekday:'long',month:'long',day:'numeric'}).toUpperCase()+' · NIGERIA';render();
 
 
 /* ClearPath upgrades: recurring items, data portability, weekly reflection */
@@ -56,7 +59,7 @@ $('#importBackup').addEventListener('click',async()=>{
 });
 $('#backupModal').addEventListener('click',e=>{if(e.target.id==='backupModal')closeBackup()});
 
-function reviewKey(){const d=new Date();const jan=new Date(d.getFullYear(),0,1);const week=Math.ceil((((d-jan)/86400000)+jan.getDay()+1)/7);return d.getFullYear()+'-W'+String(week).padStart(2,'0')}
+function reviewKey(){const p=lagosDateParts(),d=new Date(Number(p.year),Number(p.month)-1,Number(p.day)),jan=new Date(d.getFullYear(),0,1);const week=Math.ceil((((d-jan)/86400000)+jan.getDay()+1)/7);return d.getFullYear()+'-W'+String(week).padStart(2,'0')}
 function openReview(){
  const key=reviewKey(),all=reviews(),saved=all[key]||{};
  const done=items.filter(x=>x.type==='task'&&x.done).length;
@@ -140,7 +143,7 @@ function renderInsights(){
 $('#refreshInsights').addEventListener('click',()=>{renderInsights();toast('Insights refreshed from your saved items.')});
 function openTimeline(){
  const list=items.filter(x=>!x.done&&x.date).sort((a,b)=>a.date.localeCompare(b.date));
- $('#calendarList').innerHTML=list.map(x=>'<article class="flex items-start gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800"><div class="min-w-16 rounded-lg bg-white px-3 py-2 text-center dark:bg-slate-700"><b class="block text-xs">'+esc(new Date(x.date+'T12:00:00').toLocaleDateString(undefined,{month:'short'}).toUpperCase())+'</b><b class="display text-xl">'+esc(new Date(x.date+'T12:00:00').getDate())+'</b></div><div class="min-w-0 flex-1"><p class="font-bold">'+esc(x.title)+'</p><p class="mt-1 text-xs text-slate-500">'+esc(typeName(x.type))+' · '+esc(prettyDate(x.date))+(x.repeat&&x.repeat!=='none'?' · repeats '+esc(x.repeat):'')+'</p>'+(x.notes?'<p class="mt-2 text-xs text-slate-500">'+esc(x.notes)+'</p>':'')+'</div><button data-timeline-edit="'+x.id+'" class="text-xs font-bold text-emerald-700">Edit</button></article>').join('')||'<p class="rounded-xl bg-slate-50 p-5 text-sm text-slate-500 dark:bg-slate-800">No dated open items yet. Add a due date to a task, bill, or goal to build your timeline.</p>';
+ $('#calendarList').innerHTML=list.map(x=>'<article class="flex items-start gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800"><div class="min-w-16 rounded-lg bg-white px-3 py-2 text-center dark:bg-slate-700"><b class="block text-xs">'+esc(lagosDate(x.date).toLocaleDateString(APP_LOCALE,{timeZone:APP_TIME_ZONE,month:'short'}).toUpperCase())+'</b><b class="display text-xl">'+esc(lagosDate(x.date).getDate())+'</b></div><div class="min-w-0 flex-1"><p class="font-bold">'+esc(x.title)+'</p><p class="mt-1 text-xs text-slate-500">'+esc(typeName(x.type))+' · '+esc(prettyDate(x.date))+(x.repeat&&x.repeat!=='none'?' · repeats '+esc(x.repeat):'')+'</p>'+(x.notes?'<p class="mt-2 text-xs text-slate-500">'+esc(x.notes)+'</p>':'')+'</div><button data-timeline-edit="'+x.id+'" class="text-xs font-bold text-emerald-700">Edit</button></article>').join('')||'<p class="rounded-xl bg-slate-50 p-5 text-sm text-slate-500 dark:bg-slate-800">No dated open items yet. Add a due date to a task, bill, or goal to build your timeline.</p>';
  $('#calendarModal').classList.remove('hidden');$('#calendarModal').classList.add('flex');
  $$('[data-timeline-edit]').forEach(b=>b.onclick=()=>{closeTimeline();const x=items.find(i=>i.id===b.dataset.timelineEdit);if(x)openModal(x.type,x.id)});
 }
@@ -189,7 +192,7 @@ renderInsights();
  showTime();
  const HABIT_KEY='clearpath-daily-checkins-v1';
  function readDays(){try{return JSON.parse(localStorage.getItem(HABIT_KEY))||[]}catch{return []}}
- function streak(days){const set=new Set(days),d=new Date();let count=0;if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10))){count++;d.setDate(d.getDate()-1)}return count}
+ function streak(days){const set=new Set(days),p=lagosDateParts(),d=new Date(Number(p.year),Number(p.month)-1,Number(p.day));let count=0;if(!set.has(today()))d.setDate(d.getDate()-1);while(set.has(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))){count++;d.setDate(d.getDate()-1)}return count}
  function renderHabit(){
   const days=readDays(),done=days.includes(today());
   toolsPanel.querySelector('#cpHabitStreak').textContent=streak(days);
@@ -229,7 +232,7 @@ renderInsights();
  });
  const TARGET_KEY='clearpath-weekly-completion-target-v1',targetInput=panel.querySelector('#cpWeeklyTarget');
  try{targetInput.value=String(Math.max(1,Math.min(100,Number(localStorage.getItem(TARGET_KEY))||5)))}catch(e){}
- function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()}
+ function weekStart(){const p=lagosDateParts(),d=new Date(Number(p.year),Number(p.month)-1,Number(p.day));d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()}
  function updateTarget(){
   const target=Math.max(1,Math.min(100,Number(targetInput.value)||5));
   const done=items.filter(x=>x.type==='task'&&x.done&&Number(x.completedAt||x.updatedAt||0)>=weekStart()).length;
@@ -244,7 +247,7 @@ renderInsights();
   if(!('Notification' in window)||Notification.permission!=='granted')return;
   const now=new Date(),limit=new Date(now.getTime()+86400000);
   items.filter(x=>!x.done&&x.date).forEach(x=>{
-   const due=new Date(x.date+'T23:59:00');
+   const due=new Date(x.date+'T23:59:00+01:00');
    if(due<=limit){
     const key='clearpath-alert-'+x.id+'-'+x.date;if(localStorage.getItem(key))return;
     new Notification(due<now?'ClearPath: overdue item':'ClearPath: deadline approaching',{body:x.title+' · '+(due<now?'Past due':'Due '+prettyDate(x.date))});
@@ -306,11 +309,11 @@ renderInsights();
  search.addEventListener('input',drawIdeas);drawIdeas();
  function moneyTotal(rows){return rows.reduce((sum,x)=>{const n=Number(String(x.amount??'').replace(/[^0-9.-]/g,''));return sum+(Number.isFinite(n)?n:0)},0)}
  function drawBills(){
-  const now=new Date(),prefix=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const p=lagosDateParts(),prefix=p.year+'-'+p.month;
   const bills=items.filter(x=>x.type==='bill'&&x.date&&x.date.slice(0,7)===prefix);
   const paid=bills.filter(x=>x.done),pending=bills.filter(x=>!x.done);
   const total=moneyTotal(bills),outstanding=moneyTotal(pending);
-  const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:2});
+  const fmt=n=>new Intl.NumberFormat(APP_LOCALE,{style:'currency',currency:APP_CURRENCY,maximumFractionDigits:2}).format(n);
   section.querySelector('#cpBillSnapshot').innerHTML=
    '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Bills this month</p><p class="display mt-1 text-xl font-extrabold">'+bills.length+'</p></div>'+
    '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Paid</p><p class="display mt-1 text-xl font-extrabold text-emerald-700">'+paid.length+'</p></div>'+
