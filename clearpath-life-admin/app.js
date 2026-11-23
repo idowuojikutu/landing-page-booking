@@ -264,3 +264,59 @@ renderInsights();
  });
  updateAlertLabel();if('Notification' in window&&Notification.permission==='granted')checkDeadlines();
 })();
+
+/* ClearPath 2.4: searchable Idea Vault and monthly Bills Snapshot */
+(function(){
+ const section=document.createElement('section');
+ section.id='cpVaultAndBills';
+ section.className='surface mt-5 grid gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 lg:grid-cols-2 dark:bg-slate-900';
+ section.innerHTML=
+ '<article class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800">'+
+ '<p class="text-xs font-bold uppercase tracking-widest text-sky-700">Your second brain</p>'+
+ '<h3 class="display mt-1 text-lg font-extrabold">Idea Vault</h3>'+
+ '<p class="mt-1 text-xs text-slate-500">Save useful thoughts, plans and inspiration privately in this browser.</p>'+
+ '<form id="cpVaultForm" class="mt-3 grid gap-2"><input id="cpVaultTitle" maxlength="100" required placeholder="Give your idea a title" class="rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"><textarea id="cpVaultBody" maxlength="1500" rows="2" placeholder="Write your idea..." class="rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"></textarea><div class="flex gap-2"><input id="cpVaultTag" maxlength="24" placeholder="Tag (optional)" class="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"><button class="rounded-lg bg-[#101b2d] px-3 py-2 text-xs font-bold text-white">Save idea</button></div></form>'+
+ '<input id="cpVaultSearch" type="search" placeholder="Search your ideas..." class="mt-3 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900">'+
+ '<div id="cpVaultList" class="mt-3 max-h-64 space-y-2 overflow-y-auto"></div></article>'+
+ '<article class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800">'+
+ '<p class="text-xs font-bold uppercase tracking-widest text-emerald-700">Money overview</p>'+
+ '<h3 class="display mt-1 text-lg font-extrabold">Bills Snapshot</h3>'+
+ '<p class="mt-1 text-xs text-slate-500">A quick summary of bills dated in the current calendar month.</p>'+
+ '<div id="cpBillSnapshot" class="mt-4 grid grid-cols-2 gap-3"></div>'+
+ '<div id="cpBillSnapshotList" class="mt-3 space-y-2"></div>'+
+ '<p class="mt-3 text-xs text-slate-400">Amounts are summed from your saved bill entries; this is not a bank balance or financial advice.</p></article>';
+ const anchor=document.querySelector('#cpGrowthTools')||document.querySelector('#clearpathTools')||document.querySelector('#insightsSection')||document.querySelector('#homePage');
+ if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(section,anchor.nextSibling);
+ const KEY='clearpath-idea-vault-v1';
+ function readIdeas(){try{const x=JSON.parse(localStorage.getItem(KEY));return Array.isArray(x)?x:[]}catch(e){return []}}
+ function saveIdeas(x){localStorage.setItem(KEY,JSON.stringify(x))}
+ const list=section.querySelector('#cpVaultList'),search=section.querySelector('#cpVaultSearch');
+ function drawIdeas(){
+  const q=search.value.trim().toLowerCase();
+  const ideas=readIdeas().filter(x=>(x.title+' '+x.body+' '+x.tag).toLowerCase().includes(q)).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.created-a.created);
+  list.innerHTML=ideas.map(x=>'<div class="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="break-words text-sm font-bold">'+esc(x.title)+'</p><p class="mt-1 whitespace-pre-wrap break-words text-xs text-slate-500">'+esc(x.body||'')+'</p>'+(x.tag?'<span class="mt-2 inline-block rounded-full bg-sky-100 px-2 py-1 text-[10px] font-semibold text-sky-800">'+esc(x.tag)+'</span>':'')+'</div><div class="flex shrink-0 gap-1"><button type="button" data-vault-pin="'+x.id+'" class="rounded-md border px-2 py-1 text-xs" aria-label="Toggle pin">'+(x.pinned?'★':'☆')+'</button><button type="button" data-vault-delete="'+x.id+'" class="rounded-md border px-2 py-1 text-xs" aria-label="Delete idea">×</button></div></div></div>').join('')||'<p class="rounded-lg bg-white p-3 text-xs text-slate-500 dark:bg-slate-900">No saved ideas yet. Capture your first thought above.</p>';
+  list.querySelectorAll('[data-vault-pin]').forEach(b=>b.addEventListener('click',()=>{const a=readIdeas();const x=a.find(y=>y.id===b.dataset.vaultPin);if(x)x.pinned=!x.pinned;saveIdeas(a);drawIdeas()}));
+  list.querySelectorAll('[data-vault-delete]').forEach(b=>b.addEventListener('click',()=>{if(!confirm('Delete this saved idea?'))return;saveIdeas(readIdeas().filter(x=>x.id!==b.dataset.vaultDelete));drawIdeas()}));
+ }
+ section.querySelector('#cpVaultForm').addEventListener('submit',e=>{
+  e.preventDefault();const title=section.querySelector('#cpVaultTitle').value.trim();if(!title)return;
+  const a=readIdeas();a.unshift({id:uid(),title,body:section.querySelector('#cpVaultBody').value.trim(),tag:section.querySelector('#cpVaultTag').value.trim(),pinned:false,created:Date.now()});saveIdeas(a);
+  e.target.reset();drawIdeas();toast('Idea saved to your private vault on this device.');
+ });
+ search.addEventListener('input',drawIdeas);drawIdeas();
+ function moneyTotal(rows){return rows.reduce((sum,x)=>{const n=Number(String(x.amount??'').replace(/[^0-9.-]/g,''));return sum+(Number.isFinite(n)?n:0)},0)}
+ function drawBills(){
+  const now=new Date(),prefix=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const bills=items.filter(x=>x.type==='bill'&&x.date&&x.date.slice(0,7)===prefix);
+  const paid=bills.filter(x=>x.done),pending=bills.filter(x=>!x.done);
+  const total=moneyTotal(bills),outstanding=moneyTotal(pending);
+  const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:2});
+  section.querySelector('#cpBillSnapshot').innerHTML=
+   '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Bills this month</p><p class="display mt-1 text-xl font-extrabold">'+bills.length+'</p></div>'+
+   '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Paid</p><p class="display mt-1 text-xl font-extrabold text-emerald-700">'+paid.length+'</p></div>'+
+   '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Total entered</p><p class="display mt-1 text-lg font-extrabold">'+fmt(total)+'</p></div>'+
+   '<div class="rounded-lg bg-white p-3 dark:bg-slate-900"><p class="text-xs text-slate-500">Outstanding</p><p class="display mt-1 text-lg font-extrabold text-amber-700">'+fmt(outstanding)+'</p></div>';
+  section.querySelector('#cpBillSnapshotList').innerHTML=pending.sort((a,b)=>String(a.date).localeCompare(String(b.date))).slice(0,4).map(x=>'<div class="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-xs dark:bg-slate-900"><span class="min-w-0 truncate font-semibold">'+esc(x.title)+'</span><span class="shrink-0 text-slate-500">'+esc(x.date)+'</span></div>').join('')||'<p class="text-xs text-slate-500">No unpaid bills dated this month.</p>';
+ }
+ const oldRender=render;render=function(){oldRender();drawBills()};drawBills();
+})();
