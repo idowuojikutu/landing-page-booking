@@ -323,3 +323,83 @@ renderInsights();
  }
  const oldRender=render;render=function(){oldRender();drawBills()};drawBills();
 })();
+
+
+/* ClearPath 2.5: personal savings tracker and daily journal */
+(function(){
+ const section=document.createElement('section');
+ section.id='cpPersonalGrowth';
+ section.className='surface mt-5 grid gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 lg:grid-cols-2 dark:bg-slate-900';
+ section.innerHTML=
+ '<article class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800">'+
+ '<p class="text-xs font-bold uppercase tracking-widest text-emerald-700">Build your future</p>'+
+ '<h3 class="display mt-1 text-lg font-extrabold">Savings goal tracker</h3>'+
+ '<p class="mt-1 text-xs text-slate-500">Set a target, record contributions and see your progress in naira.</p>'+
+ '<div class="mt-4 grid grid-cols-2 gap-2"><label class="text-xs font-semibold">Savings target (₦)<input id="cpSaveTarget" type="number" min="1" step="0.01" class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900" placeholder="e.g. 500000"></label><label class="text-xs font-semibold">Already saved (₦)<input id="cpSaveCurrent" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900" placeholder="e.g. 50000"></label></div>'+
+ '<button id="cpSaveGoal" type="button" class="mt-3 rounded-lg bg-[#101b2d] px-3 py-2 text-xs font-bold text-white">Save savings plan</button>'+
+ '<div class="mt-4 flex items-end justify-between gap-2"><div><p class="text-xs text-slate-500">Progress</p><p id="cpSaveSummary" class="display mt-1 text-xl font-extrabold">₦0 of ₦0</p></div><b id="cpSavePercent" class="text-sm text-emerald-700">0%</b></div>'+
+ '<div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div id="cpSaveBar" class="h-full rounded-full bg-emerald-600" style="width:0%"></div></div>'+
+ '<form id="cpContributionForm" class="mt-4 flex gap-2"><input id="cpContribution" type="number" min="1" step="0.01" required placeholder="Add contribution (₦)" class="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"><button class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Add</button></form>'+
+ '<p class="mt-2 text-[11px] text-slate-400">A personal tracking tool, not a bank account. Your figures stay in this browser.</p></article>'+
+ '<article class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800">'+
+ '<p class="text-xs font-bold uppercase tracking-widest text-violet-700">Make space to reflect</p>'+
+ '<h3 class="display mt-1 text-lg font-extrabold">Daily journal & mood check-in</h3>'+
+ '<p class="mt-1 text-xs text-slate-500">Record how you feel, what went well and what you want to focus on.</p>'+
+ '<form id="cpJournalForm" class="mt-3 grid gap-2"><div class="grid grid-cols-2 gap-2"><label class="text-xs font-semibold">Today\'s mood<select id="cpJournalMood" class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"><option>Great</option><option>Good</option><option>Okay</option><option>Stressed</option><option>Low</option></select></label><label class="text-xs font-semibold">Entry date<input id="cpJournalDate" type="date" required class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900"></label></div>'+
+ '<label class="text-xs font-semibold">What are you grateful for?<textarea id="cpJournalGratitude" maxlength="500" rows="2" class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900" placeholder="One thing I appreciate today..."></textarea></label>'+
+ '<label class="text-xs font-semibold">Your thoughts<textarea id="cpJournalNote" maxlength="1500" rows="3" class="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm dark:bg-slate-900" placeholder="What happened today? What matters tomorrow?"></textarea></label>'+
+ '<button class="justify-self-start rounded-lg bg-[#101b2d] px-3 py-2 text-xs font-bold text-white">Save journal entry</button></form>'+
+ '<div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><p class="text-xs font-bold">Recent reflections</p><div id="cpJournalEntries" class="mt-2 max-h-48 space-y-2 overflow-y-auto"></div></div>'+
+ '<p class="mt-2 text-[11px] text-slate-400">Private to this browser on this device. Avoid storing highly sensitive information.</p></article>';
+ const anchor=document.querySelector('#cpVaultAndBills')||document.querySelector('#cpGrowthTools')||document.querySelector('#clearpathTools')||document.querySelector('#insightsSection')||document.querySelector('#homePage');
+ if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(section,anchor.nextSibling);
+
+ const SAVINGS_KEY='clearpath-savings-goal-v1';
+ const JOURNAL_KEY='clearpath-journal-v1';
+ const q=s=>section.querySelector(s);
+ const format=n=>new Intl.NumberFormat(APP_LOCALE,{style:'currency',currency:APP_CURRENCY,maximumFractionDigits:2}).format(Number(n)||0);
+ function readSavings(){try{const x=JSON.parse(localStorage.getItem(SAVINGS_KEY));return x&&typeof x==='object'?x:{target:0,current:0}}catch(e){return {target:0,current:0}}}
+ function drawSavings(){
+  const data=readSavings(),target=Math.max(0,Number(data.target)||0),current=Math.max(0,Number(data.current)||0);
+  q('#cpSaveTarget').value=target||'';q('#cpSaveCurrent').value=current||'';
+  const percent=target?Math.min(100,Math.round(current/target*100)):0;
+  q('#cpSaveSummary').textContent=format(current)+' of '+format(target);
+  q('#cpSavePercent').textContent=percent+'%';q('#cpSaveBar').style.width=percent+'%';
+ }
+ q('#cpSaveGoal').addEventListener('click',()=>{
+  const target=Number(q('#cpSaveTarget').value),current=Number(q('#cpSaveCurrent').value);
+  if(!Number.isFinite(target)||target<=0||!Number.isFinite(current)||current<0){toast('Enter a target above zero and a valid saved amount.');return}
+  localStorage.setItem(SAVINGS_KEY,JSON.stringify({target,current,updatedAt:Date.now()}));drawSavings();toast('Your savings plan has been saved.');
+ });
+ q('#cpContributionForm').addEventListener('submit',e=>{
+  e.preventDefault();const amount=Number(q('#cpContribution').value),data=readSavings();
+  if(!Number.isFinite(amount)||amount<=0){toast('Enter a contribution greater than zero.');return}
+  if(!(Number(data.target)>0)){toast('Set your savings target first.');return}
+  data.current=Math.max(0,Number(data.current)||0)+amount;data.updatedAt=Date.now();
+  localStorage.setItem(SAVINGS_KEY,JSON.stringify(data));q('#cpContribution').value='';drawSavings();toast('Contribution added to your savings progress.');
+ });
+ drawSavings();
+
+ function readJournal(){try{const x=JSON.parse(localStorage.getItem(JOURNAL_KEY));return Array.isArray(x)?x:[]}catch(e){return []}}
+ function drawJournal(){
+  const entries=readJournal().sort((a,b)=>b.date.localeCompare(a.date));
+  q('#cpJournalEntries').innerHTML=entries.slice(0,12).map(x=>
+   '<article class="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div class="flex items-center justify-between gap-2"><b class="text-xs">'+esc(prettyDate(x.date))+' · '+esc(x.mood)+'</b><button type="button" data-journal-delete="'+esc(x.id)+'" class="text-xs font-bold text-rose-500">Delete</button></div>'+
+   (x.gratitude?'<p class="mt-2 text-xs"><span class="font-semibold">Grateful for:</span> '+esc(x.gratitude)+'</p>':'')+
+   (x.note?'<p class="mt-1 whitespace-pre-wrap break-words text-xs text-slate-500">'+esc(x.note)+'</p>':'')+'</article>'
+  ).join('')||'<p class="text-xs text-slate-500">No entries yet. Start with a small reflection today.</p>';
+  q('#cpJournalEntries').querySelectorAll('[data-journal-delete]').forEach(b=>b.addEventListener('click',()=>{
+   if(!confirm('Delete this journal entry?'))return;
+   localStorage.setItem(JOURNAL_KEY,JSON.stringify(readJournal().filter(x=>x.id!==b.dataset.journalDelete)));drawJournal();toast('Journal entry deleted.');
+  }));
+ }
+ q('#cpJournalDate').value=today();
+ q('#cpJournalForm').addEventListener('submit',e=>{
+  e.preventDefault();const date=q('#cpJournalDate').value;if(!date){toast('Choose an entry date.');return}
+  const entries=readJournal(),entry={id:uid(),date,mood:q('#cpJournalMood').value,gratitude:q('#cpJournalGratitude').value.trim(),note:q('#cpJournalNote').value.trim(),updatedAt:Date.now()};
+  const index=entries.findIndex(x=>x.date===date);
+  if(index>=0){if(!confirm('Replace the existing journal entry for this date?'))return;entry.id=entries[index].id;entries[index]=entry}else entries.push(entry);
+  localStorage.setItem(JOURNAL_KEY,JSON.stringify(entries));q('#cpJournalGratitude').value='';q('#cpJournalNote').value='';drawJournal();toast('Your daily reflection has been saved.');
+ });
+ drawJournal();
+})();
