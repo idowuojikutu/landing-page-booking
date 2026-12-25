@@ -45,6 +45,17 @@ function listBackups() {
     .filter(name => /^workspace-\d{8}T\d{6}Z\.json$/.test(name))
     .sort().reverse();
 }
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
+function serveStatic(req, res, pathname) {
+  const requested = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
+  const file = path.resolve(ROOT, '.' + requested);
+  if (!file.startsWith(ROOT + path.sep) || file === WORKSPACE_FILE || file.startsWith(DATA_DIR + path.sep)) return send(res, 403, { error: 'Forbidden.' });
+  fs.readFile(file, (error, content) => {
+    if (error) return send(res, error.code === 'ENOENT' ? 404 : 500, { error: 'File not found.' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+    res.end(content);
+  });
+}
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
   if (req.method === 'GET' && url.pathname === '/api/health') {
@@ -88,6 +99,7 @@ const server = http.createServer(async (req, res) => {
     writeJson(WORKSPACE_FILE, { data: backup.data || {}, updatedAt: new Date().toISOString() });
     return send(res, 200, { ok: true, backup: latest, data: backup.data || {} });
   }
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, url.pathname);
   return send(res, 404, { error: 'Route not found.' });
 });
 server.listen(PORT, HOST, () => {
