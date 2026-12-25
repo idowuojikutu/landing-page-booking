@@ -44,3 +44,23 @@ This is a functional frontend prototype, not yet a multi-user cloud product. Bro
 Developed by **Idowu Ojikutu 2026**.
 
 ClearPath's goal is not to claim it can serve billions today; it is to start with a clear, common problem and build toward reliability, privacy, accessibility and localization from the beginning.
+
+
+## Backend foundation (new)
+ClearPath now includes an optional, dependency-free Node.js backend:
+- **Workspace API:** `GET /api/sync` and `PUT /api/sync` persist the browser's ClearPath data groups in a server-side JSON workspace.
+- **Server backups:** `POST /api/backups` creates a timestamped backup; `GET /api/backups` lists available backups; `POST /api/backups/restore-latest` restores the latest snapshot.
+- **Health check:** `GET /api/health` reports whether the API is running.
+- **Same-origin app hosting:** the Node server serves the frontend and API from one origin, so the sync panel can connect without extra frontend configuration.
+
+### Start the backend
+Requires Node.js 18 or newer. From this folder run:
+
+```bash
+npm start
+```
+
+Then open `http://127.0.0.1:3000`. The app's **Cloud sync & server backups** panel will connect to the API. Backend data is written under `data/`, which is excluded from Git.
+
+### Security status
+This is a backend foundation for local development, not a production multi-user service. It currently has no login, user-level authorization, HTTPS termination, database, or encrypted-at-rest data. Bind it to localhost for local use. Before hosting publicly or allowing multiple people to use it, add authentication and per-user access controls, HTTPS, a production database, validated migrations, rate limits, secure backup retention, and privacy/data deletion workflows. Do not store sensitive personal information.
