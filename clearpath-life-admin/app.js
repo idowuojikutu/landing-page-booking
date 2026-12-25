@@ -403,3 +403,68 @@ renderInsights();
  });
  drawJournal();
 })();
+
+
+/* ClearPath 2.6: optional backend sync and server backup controls */
+(function(){
+ const panel=document.createElement('section');
+ panel.id='cpBackendPanel';
+ panel.className='surface mt-5 rounded-2xl border border-slate-200/80 bg-white p-5 dark:bg-slate-900';
+ panel.innerHTML='<div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><p class="text-xs font-bold uppercase tracking-widest text-sky-700">Connected workspace</p><h3 class="display mt-1 text-lg font-extrabold">Cloud sync & server backups</h3><p class="mt-1 text-xs text-slate-500">Connect this app to its Node.js API to sync your browser data and create server-side backups.</p></div><span id="cpBackendStatus" class="rounded-full bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-500 dark:bg-slate-800">Checking backend…</span></div><div class="mt-4 flex flex-wrap gap-2"><button id="cpBackendSync" type="button" class="rounded-lg bg-[#101b2d] px-3 py-2 text-xs font-bold text-white">Sync now</button><button id="cpBackendBackup" type="button" class="rounded-lg border px-3 py-2 text-xs font-bold">Create server backup</button><button id="cpBackendRestore" type="button" class="rounded-lg border px-3 py-2 text-xs font-bold">Restore latest backup</button></div><p id="cpBackendDetail" class="mt-3 text-xs text-slate-500" aria-live="polite">Local browser storage continues to work when the API is unavailable.</p><p class="mt-2 text-[11px] text-amber-700">Prototype backend: do not expose it publicly or use it for multiple people until authentication, per-user authorization, HTTPS and production database controls are added.</p>';
+ const anchor=document.querySelector('#cpPersonalGrowth')||document.querySelector('#cpVaultAndBills')||document.querySelector('#cpGrowthTools')||document.querySelector('#homePage');
+ if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(panel,anchor.nextSibling);
+ const status=panel.querySelector('#cpBackendStatus'),detail=panel.querySelector('#cpBackendDetail');
+ const keys=()=>Object.keys(localStorage).filter(k=>k.startsWith('clearpath-'));
+ const setStatus=(label,online)=>{status.textContent=label;status.className='rounded-full px-3 py-2 text-xs font-semibold '+(online?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500 dark:bg-slate-800')};
+ async function request(url,options={}){
+  const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(body.error||'Backend request failed ('+response.status+').');
+  return body;
+ }
+ async function sync(){
+  detail.textContent='Connecting and synchronizing your saved workspace…';
+  try{
+   const remote=await request('/api/sync');
+   const localKeys=keys();
+   if(remote.data&&Object.keys(remote.data).length){
+    if(remote.updatedAt){
+     Object.entries(remote.data).forEach(([key,value])=>{if(key.startsWith('clearpath-')&&typeof value==='string')localStorage.setItem(key,value)});
+    }
+   }
+   const data={};
+   keys().forEach(key=>{data[key]=localStorage.getItem(key)});
+   const saved=await request('/api/sync',{method:'PUT',body:JSON.stringify({data})});
+   setStatus('Backend connected',true);
+   detail.textContent='Workspace synchronized · '+saved.keys+' data groups · '+new Date(saved.updatedAt).toLocaleString(APP_LOCALE,{timeZone:APP_TIME_ZONE});
+   if(typeof render==='function')render();
+   return true;
+  }catch(error){
+   setStatus('Using local storage',false);detail.textContent=error.message+' Start the backend and open the app through the same server URL to enable sync.';return false;
+  }
+ }
+ panel.querySelector('#cpBackendSync').addEventListener('click',async()=>{const ok=await sync();if(ok)toast('Workspace synchronized with the backend.')});
+ panel.querySelector('#cpBackendBackup').addEventListener('click',async()=>{
+  try{const result=await request('/api/backups',{method:'POST',body:'{}'});detail.textContent='Server backup created: '+result.backup+' · '+result.retained+' retained.';toast('Server backup created.')}
+  catch(error){detail.textContent=error.message;toast('Could not create server backup.')}
+ });
+ panel.querySelector('#cpBackendRestore').addEventListener('click',async()=>{
+  if(!confirm('Restore the latest server backup? This replaces ClearPath data stored in this browser.'))return;
+  try{
+   const result=await request('/api/backups/restore-latest',{method:'POST',body:'{}'});
+   Object.keys(localStorage).filter(k=>k.startsWith('clearpath-')).forEach(k=>localStorage.removeItem(k));
+   Object.entries(result.data||{}).forEach(([k,v])=>{if(k.startsWith('clearpath-')&&typeof v==='string')localStorage.setItem(k,v)});
+   detail.textContent='Restored server backup: '+result.backup;render();toast('Latest server backup restored.');
+  }catch(error){detail.textContent=error.message;toast('Could not restore server backup.')}
+ });
+ sync();
+ let syncTimer=null;
+ function scheduleSync(){
+  if(syncTimer)clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>{sync()},1800);
+ }
+ window.addEventListener('storage',scheduleSync);
+ const originalPersist=persist;
+ persist=function(){const ok=originalPersist();if(ok)scheduleSync();return ok};
+ setInterval(()=>{if(document.visibilityState==='visible')sync()},60000);
+})();
