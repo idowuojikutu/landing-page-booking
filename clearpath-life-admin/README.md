@@ -64,3 +64,12 @@ Then open `http://127.0.0.1:3000`. The app's **Cloud sync & server backups** pan
 
 ### Security status
 This is a backend foundation for local development, not a production multi-user service. It currently has no login, user-level authorization, HTTPS termination, database, or encrypted-at-rest data. Bind it to localhost for local use. Before hosting publicly or allowing multiple people to use it, add authentication and per-user access controls, HTTPS, a production database, validated migrations, rate limits, secure backup retention, and privacy/data deletion workflows. Do not store sensitive personal information.
+
+
+## Backend productivity features (new)
+- **Smart reminder planner:** create dated reminders in the Node.js backend, review them in date order, and mark them complete or reopen them. These are in-app reminders; this prototype does not send push, SMS or email notifications.
+- **Backend activity log:** stores a rolling history of the latest 100 reminder actions and lets the dashboard display recent activity.
+- New endpoints: `GET/POST /api/reminders`, `PATCH /api/reminders/:id`, and `GET/POST /api/activity`.
+- Reminder and activity records are stored in the local `data/` directory alongside the existing workspace data.
+
+Run `npm start` and open `http://127.0.0.1:3000` to use these features. The backend remains a single-user local-development prototype; do not expose it publicly without authentication, per-user authorization, HTTPS, rate limiting and production storage.
