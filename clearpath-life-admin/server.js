@@ -8,6 +8,8 @@ const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const WORKSPACE_FILE = path.join(DATA_DIR, 'workspace.json');
+const ACTIVITY_FILE = path.join(DATA_DIR, 'activity.json');
+const REMINDERS_FILE = path.join(DATA_DIR, 'reminders.json');
 const MAX_BODY = 2 * 1024 * 1024;
 
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -98,6 +100,63 @@ const server = http.createServer(async (req, res) => {
     const backup = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, latest), 'utf8'));
     writeJson(WORKSPACE_FILE, { data: backup.data || {}, updatedAt: new Date().toISOString() });
     return send(res, 200, { ok: true, backup: latest, data: backup.data || {} });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/activity') {
+    let events = [];
+    try { events = JSON.parse(fs.readFileSync(ACTIVITY_FILE, 'utf8')); } catch {}
+    return send(res, 200, { events: Array.isArray(events) ? events.slice(0, 100) : [] });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/activity') {
+    try {
+      const body = await readBody(req);
+      const event = String(body.event || '').trim().slice(0, 140);
+      if (!event) return send(res, 400, { error: 'An activity description is required.' });
+      let events = [];
+      try { events = JSON.parse(fs.readFileSync(ACTIVITY_FILE, 'utf8')); } catch {}
+      if (!Array.isArray(events)) events = [];
+      const entry = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), event, createdAt: new Date().toISOString() };
+      events.unshift(entry);
+      writeJson(ACTIVITY_FILE, events.slice(0, 100));
+      return send(res, 201, { ok: true, event: entry });
+    } catch (error) { return send(res, error.status || 500, { error: error.message || 'Could not record activity.' }); }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/reminders') {
+    let reminders = [];
+    try { reminders = JSON.parse(fs.readFileSync(REMINDERS_FILE, 'utf8')); } catch {}
+    return send(res, 200, { reminders: Array.isArray(reminders) ? reminders : [] });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/reminders') {
+    try {
+      const body = await readBody(req);
+      const title = String(body.title || '').trim().slice(0, 100);
+      const date = String(body.date || '');
+      if (!title || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + 'T12:00:00Z'))) {
+        return send(res, 400, { error: 'Enter a reminder title and a valid date.' });
+      }
+      let reminders = [];
+      try { reminders = JSON.parse(fs.readFileSync(REMINDERS_FILE, 'utf8')); } catch {}
+      if (!Array.isArray(reminders)) reminders = [];
+      const reminder = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title, date, completed: false, createdAt: new Date().toISOString() };
+      reminders.push(reminder);
+      writeJson(REMINDERS_FILE, reminders);
+      return send(res, 201, { ok: true, reminder });
+    } catch (error) { return send(res, error.status || 500, { error: error.message || 'Could not save reminder.' }); }
+  }
+  if (req.method === 'PATCH' && url.pathname.startsWith('/api/reminders/')) {
+    try {
+      const id = decodeURIComponent(url.pathname.slice('/api/reminders/'.length));
+      const body = await readBody(req);
+      let reminders = [];
+      try { reminders = JSON.parse(fs.readFileSync(REMINDERS_FILE, 'utf8')); } catch {}
+      if (!Array.isArray(reminders)) reminders = [];
+      const reminder = reminders.find(item => item.id === id);
+      if (!reminder) return send(res, 404, { error: 'Reminder not found.' });
+      reminder.completed = Boolean(body.completed);
+      reminder.updatedAt = new Date().toISOString();
+      writeJson(REMINDERS_FILE, reminders);
+      return send(res, 200, { ok: true, reminder });
+    } catch (error) { return send(res, error.status || 500, { error: error.message || 'Could not update reminder.' }); }
   }
   if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, url.pathname);
   return send(res, 404, { error: 'Route not found.' });
