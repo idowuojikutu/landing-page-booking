@@ -73,3 +73,11 @@ This is a backend foundation for local development, not a production multi-user 
 - Reminder and activity records are stored in the local `data/` directory alongside the existing workspace data.
 
 Run `npm start` and open `http://127.0.0.1:3000` to use these features. The backend remains a single-user local-development prototype; do not expose it publicly without authentication, per-user authorization, HTTPS, rate limiting and production storage.
+
+
+## Latest productivity features
+- **Weekly Planner:** create and remove personal time blocks by weekday and time. Your plan is saved locally in the browser.
+- **Bills Forecast:** summarizes unpaid bills due within the next 30 days, totals their recorded amounts in Nigerian naira, flags overdue bills, and lists upcoming payments.
+- The forecast reads the existing ClearPath bills data, so there is no need to enter bill information twice.
+
+These two additions are frontend features and use browser storage for the weekly plan. The weekly plan is not yet included in backend cloud sync or server backup. The app remains a local-development prototype; do not use it as a public multi-user service without authentication and per-user authorization.
