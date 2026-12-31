@@ -81,3 +81,9 @@ Run `npm start` and open `http://127.0.0.1:3000` to use these features. The back
 - The forecast reads the existing ClearPath bills data, so there is no need to enter bill information twice.
 
 These two additions are frontend features and use browser storage for the weekly plan. The weekly plan is not yet included in backend cloud sync or server backup. The app remains a local-development prototype; do not use it as a public multi-user service without authentication and per-user authorization.
+
+
+## Additional personal management features
+- **Personal Budget Tracker:** records income and expenses, shows monthly income, spending and balance in Nigerian naira (₦), and lets users remove incorrect entries.
+- **Contacts & Follow-ups:** stores a name, optional phone number, follow-up reason and due date; follow-ups can be marked complete or deleted.
+- Both features use browser local storage. Their data is not currently included in backend cloud sync or server backup, and should be treated as device-local information.
